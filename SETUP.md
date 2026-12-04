@@ -64,3 +64,5 @@ Use `AGY_NEXT_ACP_BIN` instead if you need to point DSH at a custom `agy` execut
 | Upgrade from `v1.x` fails to refresh quota or chat | Sign out of the legacy entry and complete a fresh Google sign-in under `v2.0.0` ACP |
 | Quota or email stays blank after CLI login | Verify the OS keyring entry (`gemini:antigravity`) or `<GEMINI_HOME>` token file is readable by DSH's user account |
 | `agy` works in a terminal but DSH cannot see it | GUI processes often use a trimmed `PATH`; restart DSH after updating `PATH` or set `AGY_NEXT_ACP_BIN` in DSH's launch environment |
+| A reply is only `⚠ Verification Required` | The signed-in Google account is not eligible for Antigravity. From `2.0.2` this surfaces as an `ACP_UPSTREAM_REJECTED` error instead of a finished turn. Verify the account at `accounts.google.com`, or sign in with another personal Google account from Settings |
+| A turn ends with reasoning but no reply (`ACP_REASONING_ONLY`) | The official agent asked to run one of its own native tools, which this provider always cancels (native ACP tool permissions stay fail-closed). Ask again in a way that needs no tools, or let a DSH tool do the work |
