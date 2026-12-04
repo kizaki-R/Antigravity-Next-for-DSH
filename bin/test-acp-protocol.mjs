@@ -7,7 +7,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { PassThrough } from "node:stream";
 
-import { AcpConnection, AcpError, DshTextMapper, modelsFromSession, pickAuthMethod, PREFERRED_AUTH_METHOD, sessionConfigParams } from "../lib/acp/connection.js";
+import { AcpConnection, AcpError, DshTextMapper, modelsFromSession, pickAuthMethod, PREFERRED_AUTH_METHOD, sessionConfigParams, detectUpstreamRejection, normalizeUpstreamNotice } from "../lib/acp/connection.js";
 import { redact, resolveAcpLaunch } from "../lib/acp/runtime.js";
 import { promptAcp, setAcpRuntimeFactoryForTests, transcriptBlocks, transcriptText } from "../lib/acp/service.js";
 
@@ -137,6 +137,54 @@ assert.deepEqual(mapper.push({ sessionId: "s", update: { sessionUpdate: "tool_ca
 const finish = mapper.finish("end_turn", { provider: "agy-next", model: "gemini-4-neon" });
 assert.equal(finish.at(-1).type, "finish");
 assert.equal(finish.at(-1).reason.kind, "stop");
+
+// The ACP server reports an ineligible account as ordinary assistant text, so
+// the mapper must reclassify it instead of letting the host show a finished turn.
+const rejectedMapper = new DshTextMapper();
+rejectedMapper.push({
+  update: { sessionUpdate: "agent_message_chunk", content: { type: "text", text: "\n⚠ Verification Required\n" } },
+});
+const rejectedFinish = rejectedMapper.finish("end_turn", { provider: "agy-next", model: "gemini-4-hydrogen" }).at(-1);
+assert.equal(rejectedFinish.reason.kind, "error");
+assert.equal(rejectedFinish.reason.failure.code, "ACP_UPSTREAM_REJECTED");
+assert.ok(
+  rejectedFinish.reason.failure.message.includes("accounts.google.com"),
+  "rejection must point the user at account verification",
+);
+
+// Whole-text matching only: a normal reply that happens to mention verification streams.
+const mentionMapper = new DshTextMapper();
+mentionMapper.push({
+  update: { sessionUpdate: "agent_message_chunk", content: { type: "text", text: "Please verify your account to continue using the app." } },
+});
+assert.equal(
+  mentionMapper.finish("end_turn", { provider: "agy-next", model: "gemini-4-neon" }).at(-1).reason.kind,
+  "stop",
+);
+
+// Reasoning with no text is a silent dead end (native tool permission cancelled),
+// not a completed turn.
+const reasoningMapper = new DshTextMapper();
+reasoningMapper.push({
+  update: { sessionUpdate: "agent_thought_chunk", content: { type: "text", text: "I should check the CLI paths first." } },
+});
+const reasoningFinish = reasoningMapper.finish("end_turn", { provider: "agy-next", model: "gemini-4-hydrogen" }).at(-1);
+assert.equal(reasoningFinish.reason.kind, "error");
+assert.equal(reasoningFinish.reason.failure.code, "ACP_REASONING_ONLY");
+
+// A truncated turn still reports max-tokens rather than a missing reply.
+const truncatedMapper = new DshTextMapper();
+truncatedMapper.push({
+  update: { sessionUpdate: "agent_thought_chunk", content: { type: "text", text: "Thinking." } },
+});
+assert.equal(
+  truncatedMapper.finish("max_tokens", { provider: "agy-next", model: "gemini-4-neon" }).at(-1).reason.kind,
+  "max-tokens",
+);
+
+assert.equal(normalizeUpstreamNotice("⚠️  Verification   Required!!"), "verification required");
+assert.equal(detectUpstreamRejection("hello there"), undefined);
+assert.equal(detectUpstreamRejection("Verify your account to continue."), "verify your account to continue");
 
 assert.equal(transcriptText({ system: "Be brief.", messages: [{ role: "user", content: "ping" }] }), "Be brief.\n\n[user]\nping");
 assert.equal(

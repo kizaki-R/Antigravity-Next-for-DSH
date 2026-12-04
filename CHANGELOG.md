@@ -4,6 +4,12 @@ English | [繁體中文](CHANGELOG.zh-TW.md)
 
 ---
 
+## [2.0.2] - 2026-12-04
+
+### Fixed
+- **Ineligible-account rejections surface as errors (`lib/acp/connection.js`)**: The official ACP server reports an ineligible Google account (`VALIDATION_REQUIRED` / `PERMISSION_DENIED` 403, "Verify your account to continue") as an ordinary `agent_message_chunk` followed by `end_turn`, so hosts rendered a completed turn whose entire reply was `⚠ Verification Required`. `DshTextMapper.finish()` now reclassifies a whole-text upstream notice as an `ACP_UPSTREAM_REJECTED` error that names the cause and points at account verification, while an ordinary reply that merely mentions verification still streams normally.
+- **Reasoning-only turns no longer look successful**: a turn that produced thought but no reply text — the outcome when the official agent asks for one of its native tools, which this provider keeps fail-closed — now finishes with `ACP_REASONING_ONLY` instead of a silent empty answer. Truncated turns still report `max-tokens`, and truly empty turns keep `EMPTY_RESPONSE`.
+
 ## [2.0.1] - 2026-11-26
 
 ### Fixed

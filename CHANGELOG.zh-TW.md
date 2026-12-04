@@ -4,6 +4,12 @@
 
 ---
 
+## [2.0.2] - 2026-12-04
+
+### 問題修正 (Fixed)
+- **帳號不符資格時不再假裝成功（`lib/acp/connection.js`）**：官方 ACP 伺服器遇到 Google 帳號不符資格（`VALIDATION_REQUIRED` / `PERMISSION_DENIED` 403、「Verify your account to continue」）時，會把提示當成一般的 `agent_message_chunk` 送出，並以 `end_turn` 結束，導致宿主顯示一則「已完成」但內容只有 `⚠ Verification Required` 的回覆。`DshTextMapper.finish()` 現在會把整段即為上游提示的輸出改判為 `ACP_UPSTREAM_REJECTED` 錯誤，說明原因並引導至帳號驗證頁面；一般回覆中只是提到驗證字樣時仍照常串流。
+- **只有思考、沒有回覆時不再顯示為成功**：當該輪只產生思考而沒有正文（官方代理想執行自身工具、而被本外掛 fail-closed 取消時會如此）時，改以 `ACP_REASONING_ONLY` 結束，不再靜默呈現空白答案。被截斷的回合仍回報 `max-tokens`，完全沒有內容時維持 `EMPTY_RESPONSE`。
+
 ## [2.0.1] - 2026-11-26
 
 ### 問題修正 (Fixed)
